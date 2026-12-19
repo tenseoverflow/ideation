@@ -1,4 +1,5 @@
-import { SessionContext, useField, api, type Project, type Session } from "./projects";
+import { SessionContext, useField, api, type Project, type Session, type User } from "./projects";
+import { AuthPage } from "./AuthPage";
 import type { Photo, MuseRequest, MuseResponse } from "./muse";
 import { useContext, useEffect, useRef, useState } from "react";
 import { Icon, AppButton, type IconName } from "./ui";
@@ -407,7 +408,7 @@ function useMuseReadings(project: Project, entries: SessionEntry[]) {
     put({ status: "loading", ideas: [] });
     try {
       const technique: Technique = entry.technique ?? (entry.imageUrl ? "Photo sparks" : "Role play");
-      const body: MuseRequest = { projectId: project.id, imageUrl: entry.imageUrl, technique, role: technique !== "Photo sparks" ? entry.label : undefined, stimulus: entry.stimulus ?? entry.label, thoughts: entry.userThoughts };
+      const body: MuseRequest = { projectId: project.id, imageUrl: entry.imageUrl, technique, role: technique !== "Photo sparks" ? entry.label : undefined, stimulus: entry.stimulus ?? entry.label };
       const data = await api<MuseResponse>("/api/muse", "POST", body);
       put({ status: "done", ideas: data.ideas.slice(0, MUSE_PER_SPARK) });
     } catch {
@@ -582,6 +583,9 @@ function WarmupCanvas({ onStart }: { onStart: () => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); next(); }
+      const t = e.target as HTMLElement;
+      const typing = (t.tagName === "INPUT" && (t as HTMLInputElement).type !== "checkbox") || t.tagName === "TEXTAREA" || t.isContentEditable;
+      if (typing) return;
       if (e.key === "ArrowRight" && !last) next();
       if (e.key === "ArrowLeft") back();
     };
@@ -598,13 +602,11 @@ function WarmupCanvas({ onStart }: { onStart: () => void }) {
         </div>
         {!last ? (
           <div className="warmup-card" key={step}>
-            <span className="eyebrow">WARM-UP · REMINDER {step + 1}</span>
             <h1>{lesson.rule}</h1>
             <p>“{lesson.quote}”</p>
           </div>
         ) : (
           <div className="warmup-card" key="final">
-            <span className="eyebrow">READY?</span>
             <h1>Let’s make a mess.</h1>
             <p className="warmup-why">We show this warm-up before every session because the right mindset matters more than the right idea. When bad ideas feel welcome, the good ones follow.</p>
             <label htmlFor="intention">What do you want from this session? <small>Optional</small></label>
@@ -753,6 +755,7 @@ const stageNames: Record<Stage, string> = { overview: "Overview", rules: "Warm-u
 
 export default function App() {
   const [view, setView] = useState<View>("home");
+  const [user, setUser] = useState<User | null | undefined>(undefined);
   const [projects, setProjects] = useState<Project[]>([]);
   const [project, setProject] = useState<Project | null>(null);
   const [data, setData] = useState<Session>({});
@@ -762,9 +765,12 @@ export default function App() {
   const revision = useRef(0), latest = useRef(data), saved = useRef(data), saving = useRef<Promise<void> | null>(null);
   latest.current = data;
 
-  async function list() { try { setProjects(await api<Project[]>("/api/projects")); setError(""); } catch (e) { setError(String(e)); } }
-  useEffect(() => { void list(); }, []);
-  async function open(id: string) { try { const r = await api<{ project: Project; data: Session; revision: number }>(`/api/projects/${id}`); revision.current = r.revision; saved.current = r.data; latest.current = r.data; setData(r.data); setProject(r.project); setStatus("Saved"); setError(""); window.scrollTo(0, 0); } catch (e) { setError(String(e)); } }
+  function fail(e: unknown) { if (String(e).includes("unauthorized")) { setUser(null); setProject(null); setProjects([]); } else setError(String(e)); }
+  async function list() { try { setProjects(await api<Project[]>("/api/projects")); setError(""); } catch (e) { fail(e); } }
+  useEffect(() => { api<User>("/api/auth/me").then(setUser, () => setUser(null)); }, []);
+  useEffect(() => { if (user) void list(); }, [user]);
+  async function logout() { await leave("home"); await fetch("/api/auth/logout", { method: "POST" }); setUser(null); setProjects([]); }
+  async function open(id: string) { try { const r = await api<{ project: Project; data: Session; revision: number }>(`/api/projects/${id}`); revision.current = r.revision; saved.current = r.data; latest.current = r.data; setData(r.data); setProject(r.project); setStatus("Saved"); setError(""); window.scrollTo(0, 0); } catch (e) { fail(e); } }
   async function flush() { if (saving.current) await saving.current; if (latest.current === saved.current) return; const snapshot = latest.current; setStatus("Saving…"); const job = api<{ revision: number }>(`/api/projects/${project!.id}/session`, "PUT", { data: snapshot, revision: revision.current }).then((r) => { revision.current = r.revision; saved.current = snapshot; setStatus("Saved"); }).catch((e) => { setStatus(String(e).includes("conflict") ? "Conflict" : "Save failed"); throw e; }); saving.current = job; try { await job; } finally { saving.current = null; } }
   useEffect(() => { if (!project || data === saved.current) return; setStatus("Unsaved"); const timer = setTimeout(() => void flush().catch(() => {}), 500); return () => clearTimeout(timer); }, [data, project]);
   useEffect(() => { const warn = (e: BeforeUnloadEvent) => { if (latest.current !== saved.current) e.preventDefault(); }; window.addEventListener("beforeunload", warn); return () => window.removeEventListener("beforeunload", warn); }, []);
@@ -773,6 +779,7 @@ export default function App() {
   const stage = (data.stage as Stage | undefined) ?? "overview";
   const statusTone = status === "Saved" ? "ok" : status === "Conflict" || status === "Save failed" ? "bad" : "busy";
 
+  const account = user && <><span className="account-name">{user.username}</span><AppButton className="text-button" onClick={() => void logout()}>Log out</AppButton></>;
   const right = project ? (
     <>
       <span className={`save-pill ${statusTone}`} role="status"><span />{status}</span>
@@ -783,8 +790,8 @@ export default function App() {
       </>}
     </>
   ) : view === "home" ? (
-    <AppButton className="primary-button small" onClick={() => void leave("projects")}>Start a session</AppButton>
-  ) : null;
+    <>{account}<AppButton className="primary-button small" onClick={() => void leave("projects")}>{user ? "Start a session" : "Log in to start"}</AppButton></>
+  ) : account;
 
   return (
     <div className="app-shell">
@@ -801,18 +808,20 @@ export default function App() {
         </SessionContext.Provider>
       ) : view === "home" ? (
         <HomePage onStart={() => void leave("projects")} />
+      ) : !user ? (
+        user === null && <AuthPage onAuth={(u) => { setUser(u); setView("projects"); }} />
       ) : (
         <ProjectsPage
           projects={projects}
           onOpen={(id) => void open(id)}
           onEdit={(p) => setForm(p)}
           onCreate={() => setForm({ name: "", challenge: "" })}
-          onDelete={async (p) => { if (!confirm(`Delete “${p.name}” and its session?`)) return; try { await api(`/api/projects/${p.id}`, "DELETE"); await list(); } catch (e) { setError(String(e)); } }}
+          onDelete={async (p) => { if (!confirm(`Delete “${p.name}” and its session?`)) return; try { await api(`/api/projects/${p.id}`, "DELETE"); await list(); } catch (e) { fail(e); } }}
         />
       )}
       {form && (
         <div className="project-modal" role="dialog" aria-modal="true" aria-labelledby="project-form-title">
-          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await api<{ id: string }>(form.id ? `/api/projects/${form.id}` : "/api/projects", form.id ? "PATCH" : "POST", form); setForm(null); await list(); if (!form.id) { await open(r.id); setData((d) => ({ ...d, stage: warmupSkipped() ? "ideate" : "rules", startedAt: new Date().toISOString() })); } } catch (e) { setError(String(e)); } }}>
+          <form onSubmit={async (e) => { e.preventDefault(); try { const r = await api<{ id: string }>(form.id ? `/api/projects/${form.id}` : "/api/projects", form.id ? "PATCH" : "POST", form); setForm(null); await list(); if (!form.id) { await open(r.id); setData((d) => ({ ...d, stage: warmupSkipped() ? "ideate" : "rules", startedAt: new Date().toISOString() })); } } catch (e) { fail(e); } }}>
             <span className="eyebrow">{form.id ? "EDIT PROJECT" : "NEW PROJECT"}</span>
             <h2 id="project-form-title">{form.id ? "Edit project" : "What do you want to explore?"}</h2>
             <label htmlFor="project-name">Name</label>

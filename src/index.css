@@ -335,13 +335,17 @@ h1 { max-width: 720px; margin: 13px 0 0; font-family: 'DM Serif Display', serif;
 
 /* ---------- Modal ---------- */
 .project-modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: rgba(36,33,37,.45); }
-.project-modal form { display: grid; gap: 8px; width: min(100%, 500px); padding: 30px; border-radius: 18px; background: #fffefa; }
-.project-modal h2 { margin: 4px 0 10px; font-family: 'DM Serif Display', serif; font-size: 28px; font-weight: 400; }
-.project-modal label { margin-top: 6px; font-size: 12px; font-weight: 700; }
-.project-modal input, .project-modal textarea { width: 100%; padding: 11px 12px; border: 1px solid #d9d5cc; border-radius: 10px; outline: 0; background: #f8f6f1; font: inherit; font-size: 14px; }
+.project-modal form, .auth-page form { display: grid; gap: 8px; width: min(100%, 500px); padding: 30px; border-radius: 18px; background: #fffefa; }
+.project-modal h2, .auth-page h2 { margin: 4px 0 10px; font-family: 'DM Serif Display', serif; font-size: 28px; font-weight: 400; }
+.project-modal label, .auth-page label { margin-top: 6px; font-size: 12px; font-weight: 700; }
+.project-modal input, .project-modal textarea, .auth-page input { width: 100%; padding: 11px 12px; border: 1px solid #d9d5cc; border-radius: 10px; outline: 0; background: #f8f6f1; font: inherit; font-size: 14px; }
 .project-modal textarea { min-height: 90px; resize: vertical; }
-.project-modal input:focus, .project-modal textarea:focus { border-color: #6948bb; background: white; }
-.project-modal p { margin: 4px 0 0; color: #8a857e; font-size: 12px; }
+.project-modal input:focus, .project-modal textarea:focus, .auth-page input:focus { border-color: #6948bb; background: white; }
+.project-modal p, .auth-page p { margin: 4px 0 0; color: #8a857e; font-size: 12px; }
+.auth-page { display: grid; place-items: center; min-height: calc(100vh - 140px); padding: 40px 16px; }
+.auth-page form { box-shadow: 0 12px 40px rgba(36,33,37,.08); }
+.auth-page .auth-error { color: #9b2c2c; }
+.account-name { color: #8a857e; font-size: 13px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
 
 /* ---------- Session: your thoughts only ---------- */

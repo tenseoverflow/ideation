@@ -2,7 +2,7 @@ import type { MuseRequest, MuseResponse } from "../src/muse";
 
 export const MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
-export function buildAiInput(body: MuseRequest) {
+export function buildAiInput(body: MuseRequest & { thoughts?: string[] }) {
  const technique = body.technique === "Role play"
   ? "Explore the challenge through the role supplied in the user context. Use that role's priorities, working methods, constraints and vocabulary to make surprising but useful connections. Do not just put the role's name in generic ideas."
   : "Use the user's observations and associations as springboards. Translate their qualities, patterns and feelings into concrete possibilities for the challenge. You have NOT seen the photo; never describe it or claim visual knowledge.";
